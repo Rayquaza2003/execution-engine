@@ -1,5 +1,7 @@
 // The test bench: open http://127.0.0.1:8080 to trade against the engine.
-// Usage: ./build/web_ui [PORT] [--itch FILE SYMBOL...]   (default 8080; loopback only)
+// Usage: ./build/web_ui [PORT] [--public] [--itch FILE SYMBOL...]   (default 8080)
+//   --public: listen on all interfaces instead of loopback only (for hosting;
+//             every visitor then shares one sandbox)
 //   --itch: also offer replay mode, rebuilding those symbols' books from a
 //           NASDAQ ITCH 5.0 file (e.g. day.itch AAPL MSFT SPY QQQ TSLA)
 //
@@ -77,9 +79,12 @@ int main(int argc, char** argv) {
     std::signal(SIGPIPE, SIG_IGN);
     std::signal(SIGINT, [](int) { g_stop = 1; });
     uint16_t port = 8080;
+    bool pub = false;
     ReplayFeed feed;
     for (int i = 1; i < argc; ++i) {
-        if (!std::strcmp(argv[i], "--itch") && i + 1 < argc) {
+        if (!std::strcmp(argv[i], "--public")) {
+            pub = true;
+        } else if (!std::strcmp(argv[i], "--itch") && i + 1 < argc) {
             int fd = open(argv[++i], O_RDONLY);
             struct stat st;
             if (fd < 0 || fstat(fd, &st) != 0) {
@@ -118,20 +123,21 @@ int main(int argc, char** argv) {
     setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
     sockaddr_in a{};
     a.sin_family = AF_INET;
-    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    a.sin_addr.s_addr = htonl(pub ? INADDR_ANY : INADDR_LOOPBACK);
     a.sin_port = htons(port);
     if (bind(ls, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || listen(ls, 64) != 0) {
         std::perror("bind/listen");
         return 1;
     }
     fcntl(ls, F_SETFL, fcntl(ls, F_GETFL) | O_NONBLOCK);
-    std::printf("test bench on http://127.0.0.1:%u  (Ctrl-C to stop)%s\n", port,
+    std::printf("test bench on http://%s:%u  (Ctrl-C to stop)%s\n", pub ? "0.0.0.0" : "127.0.0.1", port,
                 feed.data ? "; replay mode available" : "");
     std::fflush(stdout);
 
     struct Conn {
         int fd;
         std::string in;
+        Nanos opened;
     };
     std::vector<Conn> conns;
     std::vector<pollfd> fds;
@@ -140,10 +146,16 @@ int main(int argc, char** argv) {
         for (const Conn& c : conns) fds.push_back({c.fd, POLLIN, 0});
         poll(fds.data(), nfds_t(fds.size()), 2);
         if (fds[0].revents & POLLIN)
-            for (int fd; (fd = accept(ls, nullptr, nullptr)) >= 0;) conns.push_back({fd, {}});
+            for (int fd; (fd = accept(ls, nullptr, nullptr)) >= 0;) conns.push_back({fd, {}, now_ns()});
         for (size_t i = conns.size(); i-- > 0;) {
-            if (i + 1 >= fds.size() || !(fds[i + 1].revents & (POLLIN | POLLHUP | POLLERR))) continue;
             Conn& c = conns[i];
+            if (i + 1 >= fds.size() || !(fds[i + 1].revents & (POLLIN | POLLHUP | POLLERR))) {
+                if (now_ns() - c.opened > Nanos(10'000'000'000)) {  // idle 10 s: don't let open sockets pile up
+                    close(c.fd);
+                    conns.erase(conns.begin() + long(i));
+                }
+                continue;
+            }
             char buf[16384];
             ssize_t n = read(c.fd, buf, sizeof buf);
             bool done = n <= 0;

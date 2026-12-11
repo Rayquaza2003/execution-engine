@@ -15,6 +15,10 @@ A trading stack in C++20, from the matching engine up to execution algorithms. T
 It is built and measured stage by stage. Every number in this README was measured on this
 code, and [BENCHMARKS.md](BENCHMARKS.md) shows how.
 
+**Try it in the browser.** The test bench (a trading screen over the live engine) deploys to
+Render from this repo: [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Rayquaza2003/execution-engine).
+See [Hosting the test bench](#hosting-the-test-bench).
+
 The stack is deliberately small: C++20, CMake and POSIX sockets, with no third-party
 libraries. The tests use `assert` and research runs in Python (pandas and matplotlib) over CSV
 output.
@@ -68,6 +72,7 @@ The two sides share no memory. They exchange messages only, as a firm and an exc
 | FIX | `src/fix/` | A tag=value codec with BodyLength and CheckSum. Sessions handle sequence numbers, gaps with exact resends, PossDup, GapFill, heartbeats and resets. |
 | gateway | `src/net/gateway.hpp` | A `poll()` TCP server. Converts FIX order messages (D, F, G, AF) into matching-engine requests on another thread, and sends back execution reports and cancel rejects (8, 9). Logons need a username and password, and every order is checked against hard quantity and price limits. |
 | journal | `src/journal/journal.hpp` | An append-only binary journal with a CRC32 per record and torn-tail recovery. The gateway journals write-ahead and recovers from it. |
+| test bench | `src/web/`, `tools/web_ui.cpp`, `web/index.html` | A browser trading screen over the engine: venue, OMS and risk behind a one-thread HTTP server, with simulated flow or NASDAQ replay. |
 
 ## Results
 
@@ -161,7 +166,33 @@ the real one:
   studies. The replayed market doesn't react to you.
 
 The page is plain HTML and JavaScript (`web/index.html`). The server is one thread on POSIX
-sockets, listening on loopback only (`tools/web_ui.cpp`, `src/web/`).
+sockets (`tools/web_ui.cpp`, `src/web/`). It listens on loopback only, unless started with
+`--public`.
+
+### Hosting the test bench
+
+The [`Dockerfile`](Dockerfile) builds only `web_ui` (without `-march=native`, since the build
+and run hosts can differ) and runs it with `--public` on `$PORT`. To run it locally:
+
+```sh
+docker build -t exec-engine . && docker run --rm -p 8080:10000 exec-engine   # http://127.0.0.1:8080
+```
+
+To host it on Render, use the button at the top, or in the dashboard choose **New >
+Blueprint** and pick this repo. [`render.yaml`](render.yaml) describes one free Docker web
+service, and every push to `main` redeploys it.
+
+Things to know about a hosted copy:
+
+- **One shared session.** Every visitor trades in the same sandbox, and anyone can reset it or
+  hit the kill switch.
+- **No replay.** The image has no ITCH file, so only the simulated market is offered.
+- **Free instances sleep** after 15 minutes without traffic. The first visit after that takes
+  about a minute and starts a fresh session.
+- The server drops connections idle for 10 seconds, so open sockets cannot pile up.
+
+Vercel is not an option: it runs serverless functions, and the test bench is a long-running
+process that keeps the books in memory.
 
 ### Benchmarks
 
@@ -224,6 +255,8 @@ src/sor/        smart order router, multi-venue simulation
 src/fix/        FIX codec and session
 src/net/        FIX gateway
 src/journal/    write-ahead journal
+src/web/        test bench: HTTP parsing, sandbox (venue + OMS + risk + flow)
+web/            test bench page
 tests/          one assert-based test per module (ctest)
 bench/          benchmarks
 tools/          command-line tools over real data and the network
