@@ -171,7 +171,7 @@ sockets (`tools/web_ui.cpp`, `src/web/`). It listens on loopback only, unless st
 
 ### Hosting the test bench
 
-The [`Dockerfile`](Dockerfile) builds only `web_ui` (without `-march=native`, since the build
+The [`Dockerfile`](Dockerfile) builds only `web_ui` (with `-DNATIVE=OFF`: no `-march=native`, since the build
 and run hosts can differ) and runs it with `--public` on `$PORT`. To run it locally:
 
 ```sh

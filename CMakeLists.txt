@@ -10,7 +10,13 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_compile_options(-Wall -Wextra -Wpedantic)
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=native -DNDEBUG -g")
+# NATIVE=OFF for a binary that runs on other CPUs (the Dockerfile builds on one machine, runs on another)
+option(NATIVE "tune Release for this machine's CPU (-march=native)" ON)
+if(NATIVE)
+  set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=native -DNDEBUG -g")
+else()
+  set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG -g")
+endif()
 set(CMAKE_CXX_FLAGS_DEBUG "-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer")  # -O1: checks intact, far less overhead
 set(CMAKE_EXE_LINKER_FLAGS_DEBUG "-fsanitize=address,undefined")
 # ThreadSanitizer: cmake -B build-tsan -DCMAKE_BUILD_TYPE=Tsan

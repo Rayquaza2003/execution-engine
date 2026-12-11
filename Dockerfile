@@ -4,8 +4,9 @@ FROM ubuntu:24.04 AS build
 RUN apt-get update && apt-get install -y --no-install-recommends g++-14 cmake make && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY . .
-# No -march=native: the build host and the host that runs the image can be different CPUs.
-RUN cmake -B build -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG" \
+# NATIVE=OFF: no -march=native, because the build host and the host that runs the
+# image can be different CPUs (an instruction the run host lacks kills it with SIGILL).
+RUN cmake -B build -DCMAKE_CXX_COMPILER=g++-14 -DNATIVE=OFF \
           -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" \
     && cmake --build build -j --target web_ui
 
