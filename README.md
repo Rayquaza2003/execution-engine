@@ -15,8 +15,9 @@ A trading stack in C++20, from the matching engine up to execution algorithms. T
 It is built and measured stage by stage. Every number in this README was measured on this
 code, and [BENCHMARKS.md](BENCHMARKS.md) shows how.
 
-**Try it in the browser.** The test bench (a trading screen over the live engine) deploys to
-Render from this repo: [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Rayquaza2003/execution-engine).
+**Try it in the browser:** [execution-engine-nd3r.onrender.com](https://execution-engine-nd3r.onrender.com),
+the test bench (a trading screen over the live engine) on Render's free tier, so the first visit
+after a quiet spell takes about a minute. To deploy your own copy: [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Rayquaza2003/execution-engine).
 See [Hosting the test bench](#hosting-the-test-bench).
 
 The stack is deliberately small: C++20, CMake and POSIX sockets, with no third-party
